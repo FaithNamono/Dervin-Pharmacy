@@ -11,7 +11,7 @@ import 'reset_password_screen.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final String destination;
-  final String type;
+  final String type; // kept for forward-compat, but only 'email' is used
   final String purpose;
 
   const OtpVerificationScreen({
@@ -22,20 +22,16 @@ class OtpVerificationScreen extends StatefulWidget {
   });
 
   @override
-  State<OtpVerificationScreen> createState() =>
-      _OtpVerificationScreenState();
+  State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
 
-class _OtpVerificationScreenState
-    extends State<OtpVerificationScreen> {
-  final List<TextEditingController> _otpControllers =
-      List.generate(
+class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
+  final List<TextEditingController> _otpControllers = List.generate(
     6,
     (index) => TextEditingController(),
   );
 
-  final List<FocusNode> _focusNodes =
-      List.generate(
+  final List<FocusNode> _focusNodes = List.generate(
     6,
     (index) => FocusNode(),
   );
@@ -88,25 +84,19 @@ class _OtpVerificationScreenState
   }
 
   Future<void> _verifyOtp() async {
-    final otp =
-        _otpControllers.map((e) => e.text).join();
+    final otp = _otpControllers.map((e) => e.text).join();
 
     if (otp.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content:
-              Text('Please enter a valid 6-digit OTP'),
+          content: Text('Please enter a valid 6-digit OTP'),
           backgroundColor: Colors.red,
         ),
       );
       return;
     }
 
-    final authProvider =
-        Provider.of<AuthProvider>(
-      context,
-      listen: false,
-    );
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
     // PASSWORD RESET FLOW
     if (widget.purpose == 'reset') {
@@ -122,22 +112,21 @@ class _OtpVerificationScreenState
       return;
     }
 
-    // EMAIL / PHONE VERIFICATION FLOW
+    // EMAIL VERIFICATION FLOW
     final success = await authProvider.verifyOtp(
       widget.destination,
       otp,
       otpType: widget.type,
     );
 
-    if (success && mounted) {
+    if (!mounted) return;
+
+    if (success) {
       _showSuccessDialog();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            authProvider.error ??
-                'OTP verification failed',
-          ),
+          content: Text(authProvider.error ?? 'OTP verification failed'),
           backgroundColor: Colors.red,
         ),
       );
@@ -152,62 +141,43 @@ class _OtpVerificationScreenState
 
     _startTimer();
 
-    final authProvider =
-        Provider.of<AuthProvider>(
-      context,
-      listen: false,
-    );
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
     bool success = false;
 
     try {
-      // VERIFICATION OTP
       if (widget.purpose == 'verification') {
-        if (widget.type == 'email') {
-          success =
-              await authProvider.sendVerificationOtp(
-            widget.destination,
-          );
-        } else {
-          success = await authProvider
-              .sendPhoneVerificationOtp(
-            widget.destination,
-          );
-        }
+        // Email is the only verification method supported. Sending happens
+        // in a background thread on the backend, so this returns quickly
+        // even if actual email delivery takes a moment.
+        success = await authProvider.sendVerificationOtp(widget.destination);
+      } else {
+        // RESET PASSWORD OTP
+        success = await authProvider.forgotPassword(widget.destination);
       }
 
-      // RESET PASSWORD OTP
-      else {
-        success = await authProvider
-            .forgotPassword(widget.destination);
-      }
+      if (!mounted) return;
 
-      if (success && mounted) {
+      if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'OTP resent successfully to ${widget.destination}',
-            ),
+            content: Text('OTP resent successfully to ${widget.destination}'),
             backgroundColor: Colors.green,
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              authProvider.error ??
-                  'Failed to resend OTP',
-            ),
+            content: Text(authProvider.error ?? 'Failed to resend OTP'),
             backgroundColor: Colors.red,
           ),
         );
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Error resending OTP: $e',
-          ),
+          content: Text('Error resending OTP: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -221,8 +191,7 @@ class _OtpVerificationScreenState
       builder: (_) {
         return AlertDialog(
           shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(20),
           ),
           title: Column(
             children: [
@@ -243,7 +212,7 @@ class _OtpVerificationScreenState
             ],
           ),
           content: Text(
-            'Your ${widget.type} has been verified successfully.\n\nYou can now login to your account.',
+            'Your email has been verified successfully.\n\nYou can now login to your account.',
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
               fontSize: 14,
@@ -292,23 +261,20 @@ class _OtpVerificationScreenState
           filled: true,
           fillColor: Colors.grey.shade100,
           border: OutlineInputBorder(
-            borderRadius:
-                BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(
               color: Colors.grey.shade300,
             ),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius:
-                BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(
               color: AppConstants.primaryColor,
               width: 2,
             ),
           ),
         ),
-        onChanged: (value) =>
-            _onOtpChanged(index, value),
+        onChanged: (value) => _onOtpChanged(index, value),
       ),
     );
   }
@@ -318,26 +284,23 @@ class _OtpVerificationScreenState
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.purpose == 'verification'
-              ? 'Verify ${widget.type == 'email' ? 'Email' : 'Phone'}'
-              : 'Verify OTP',
+          widget.purpose == 'verification' ? 'Verify Email' : 'Verify OTP',
         ),
         elevation: 0,
         backgroundColor: Colors.transparent,
+        // Explicitly set a visible color for the title text and back arrow —
+        // without this they inherit white from the global theme and vanish
+        // against this screen's light/transparent background.
+        foregroundColor: AppConstants.primaryColor,
+        iconTheme: const IconThemeData(color: AppConstants.primaryColor),
       ),
       body: Consumer<AuthProvider>(
-        builder: (
-          context,
-          authProvider,
-          child,
-        ) {
+        builder: (context, authProvider, child) {
           return SafeArea(
             child: SingleChildScrollView(
-              padding:
-                  const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 10),
 
@@ -348,17 +311,12 @@ class _OtpVerificationScreenState
                       width: 120,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppConstants
-                            .primaryColor
-                            .withOpacity(0.1),
+                        color: AppConstants.primaryColor.withOpacity(0.1),
                       ),
                       child: Icon(
-                        widget.type == 'email'
-                            ? Icons.mark_email_read
-                            : Icons.phone_android,
+                        Icons.mark_email_read,
                         size: 60,
-                        color:
-                            AppConstants.primaryColor,
+                        color: AppConstants.primaryColor,
                       ),
                     ),
                   ),
@@ -367,17 +325,14 @@ class _OtpVerificationScreenState
 
                   // TITLE
                   Text(
-                    widget.purpose ==
-                            'verification'
-                        ? 'Verify Your ${widget.type == 'email' ? 'Email' : 'Phone'}'
+                    widget.purpose == 'verification'
+                        ? 'Verify Your Email'
                         : 'Verify OTP',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.poppins(
                       fontSize: 26,
-                      fontWeight:
-                          FontWeight.bold,
-                      color:
-                          AppConstants.primaryColor,
+                      fontWeight: FontWeight.bold,
+                      color: AppConstants.primaryColor,
                     ),
                   ),
 
@@ -385,8 +340,7 @@ class _OtpVerificationScreenState
 
                   // SUBTITLE
                   Text(
-                    widget.purpose ==
-                            'verification'
+                    widget.purpose == 'verification'
                         ? 'We sent a verification code to'
                         : 'We sent a password reset code to',
                     textAlign: TextAlign.center,
@@ -404,52 +358,41 @@ class _OtpVerificationScreenState
                     textAlign: TextAlign.center,
                     style: GoogleFonts.poppins(
                       fontSize: 16,
-                      fontWeight:
-                          FontWeight.w600,
-                      color:
-                          AppConstants.primaryColor,
+                      fontWeight: FontWeight.w600,
+                      color: AppConstants.primaryColor,
                     ),
                   ),
 
                   const SizedBox(height: 35),
 
                   // ERROR MESSAGE
-                  if (authProvider.error !=
-                      null) ...[
+                  if (authProvider.error != null) ...[
                     Container(
-                      padding:
-                          const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: Colors.red[50],
-                        borderRadius:
-                            BorderRadius.circular(
-                                10),
+                        borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: Colors.red.shade200,
                         ),
                       ),
                       child: Text(
                         authProvider.error!,
-                        textAlign:
-                            TextAlign.center,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.red[700],
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 20),
                   ],
 
                   // OTP BOXES
                   Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment
-                            .spaceEvenly,
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: List.generate(
                       6,
-                      (index) =>
-                          _buildOtpBox(index),
+                      (index) => _buildOtpBox(index),
                     ),
                   ),
 
@@ -459,8 +402,7 @@ class _OtpVerificationScreenState
                   CustomButton(
                     text: 'VERIFY OTP',
                     onPressed: _verifyOtp,
-                    isLoading:
-                        authProvider.isLoading,
+                    isLoading: authProvider.isLoading,
                     isFullWidth: true,
                   ),
 
@@ -468,42 +410,29 @@ class _OtpVerificationScreenState
 
                   // RESEND
                   Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         'Didn\'t receive code? ',
-                        style:
-                            GoogleFonts.poppins(
-                          color:
-                              Colors.grey[600],
+                        style: GoogleFonts.poppins(
+                          color: Colors.grey[600],
                         ),
                       ),
-
                       if (!_canResend)
                         Text(
                           'Resend in $_start s',
-                          style:
-                              GoogleFonts.poppins(
-                            color: Colors
-                                .grey[400],
+                          style: GoogleFonts.poppins(
+                            color: Colors.grey[400],
                           ),
                         ),
-
                       if (_canResend)
                         GestureDetector(
                           onTap: _resendOtp,
                           child: Text(
                             'Resend',
-                            style:
-                                GoogleFonts
-                                    .poppins(
-                              color:
-                                  AppConstants
-                                      .primaryColor,
-                              fontWeight:
-                                  FontWeight
-                                      .w600,
+                            style: GoogleFonts.poppins(
+                              color: AppConstants.primaryColor,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -512,13 +441,13 @@ class _OtpVerificationScreenState
 
                   const SizedBox(height: 16),
 
-                  // CHANGE METHOD
+                  // BACK
                   TextButton(
                     onPressed: () {
                       Navigator.pop(context);
                     },
                     child: Text(
-                      'Use different ${widget.type}?',
+                      'Use a different email?',
                       style: GoogleFonts.poppins(
                         color: Colors.grey[600],
                         fontSize: 12,

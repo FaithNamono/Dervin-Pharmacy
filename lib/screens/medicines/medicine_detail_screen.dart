@@ -6,9 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../providers/medicine_provider.dart';
 import '../../models/medicine.dart';
-import '../../widgets/custom_button.dart';
-import '../../widgets/custom_textfield.dart';
-import '../../widgets/delete_confirmation_dialog.dart';
+import '../../utils/constants.dart';
 
 class MedicineDetailScreen extends StatefulWidget {
   final int medicineId;
@@ -23,9 +21,10 @@ class MedicineDetailScreen extends StatefulWidget {
 }
 
 class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
-  late Future<Medicine?> _medicineFuture;
+  Medicine? _medicine;
+  bool _isLoading = true;
   bool _isEditing = false;
-  bool _isLoading = false;
+  bool _isSaving = false;
   
   // Controllers for editing
   late TextEditingController _nameController;
@@ -43,17 +42,36 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
   late TextEditingController _unitsPerPackController;
   late TextEditingController _descriptionController;
 
+  // Store original values for cancel
+  Map<String, dynamic>? _originalValues;
+
   @override
   void initState() {
     super.initState();
-    _medicineFuture = _loadMedicine();
     _initializeControllers();
+    _loadMedicine();
   }
 
-  Future<Medicine?> _loadMedicine() async {
+  Future<void> _loadMedicine() async {
+    setState(() => _isLoading = true);
+    
     final medicineProvider = Provider.of<MedicineProvider>(context, listen: false);
-    await medicineProvider.loadMedicines();
-    return medicineProvider.getMedicineById(widget.medicineId);
+    
+    final medicine = await medicineProvider.getMedicineById(widget.medicineId);
+    
+    if (medicine != null) {
+      setState(() {
+        _medicine = medicine;
+        _isLoading = false;
+        _populateControllers(medicine);
+        _saveOriginalValues();
+      });
+    } else {
+      setState(() {
+        _medicine = null;
+        _isLoading = false;
+      });
+    }
   }
 
   void _initializeControllers() {
@@ -90,92 +108,164 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
     _descriptionController.text = medicine.description;
   }
 
-  Future<void> _saveMedicine(Medicine originalMedicine) async {
+  void _saveOriginalValues() {
+    if (_medicine == null) return;
+    _originalValues = {
+      'name': _medicine!.name,
+      'genericName': _medicine!.genericName,
+      'retailPrice': _medicine!.retailPrice,
+      'wholesalePrice': _medicine!.wholesalePrice,
+      'unitCost': _medicine!.unitCost,
+      'discountPercentage': _medicine!.discountPercentage,
+      'quantity': _medicine!.quantity,
+      'minStockLevel': _medicine!.minStockLevel,
+      'batchNumber': _medicine!.batchNumber,
+      'expiryDate': _medicine!.expiryDate,
+      'barcode': _medicine!.barcode,
+      'unitType': _medicine!.unitType,
+      'unitsPerPack': _medicine!.unitsPerPack,
+      'description': _medicine!.description,
+    };
+  }
+
+  void _cancelEditing() {
+    if (_originalValues != null) {
+      _nameController.text = _originalValues!['name'] ?? '';
+      _genericNameController.text = _originalValues!['genericName'] ?? '';
+      _retailPriceController.text = _originalValues!['retailPrice']?.toString() ?? '0';
+      _wholesalePriceController.text = _originalValues!['wholesalePrice']?.toString() ?? '0';
+      _unitCostController.text = _originalValues!['unitCost']?.toString() ?? '0';
+      _discountPercentageController.text = _originalValues!['discountPercentage']?.toString() ?? '0';
+      _quantityController.text = _originalValues!['quantity']?.toString() ?? '0';
+      _minStockController.text = _originalValues!['minStockLevel']?.toString() ?? '0';
+      _batchNumberController.text = _originalValues!['batchNumber'] ?? '';
+      _expiryDateController.text = DateFormat('yyyy-MM-dd').format(_originalValues!['expiryDate'] ?? DateTime.now());
+      _barcodeController.text = _originalValues!['barcode'] ?? '';
+      _unitTypeController.text = _originalValues!['unitType'] ?? '';
+      _unitsPerPackController.text = _originalValues!['unitsPerPack']?.toString() ?? '1';
+      _descriptionController.text = _originalValues!['description'] ?? '';
+    }
+    
+    setState(() {
+      _isEditing = false;
+    });
+  }
+
+  Future<void> _saveMedicine() async {
+    if (_medicine == null) return;
     if (!_validateInputs()) return;
 
-    setState(() => _isLoading = true);
+    setState(() => _isSaving = true);
 
-    // Create updated medicine object with all fields
-    final updatedMedicine = Medicine(
-      id: originalMedicine.id,
-      name: _nameController.text,
-      genericName: _genericNameController.text,
-      categoryId: originalMedicine.categoryId,
-      categoryName: originalMedicine.categoryName,
-      supplierId: originalMedicine.supplierId,
-      supplierName: originalMedicine.supplierName,
-      unitCost: double.parse(_unitCostController.text),
-      wholesalePrice: double.parse(_wholesalePriceController.text),
-      retailPrice: double.parse(_retailPriceController.text),
-      discountPercentage: double.parse(_discountPercentageController.text),
-      quantity: int.parse(_quantityController.text),
-      minStockLevel: int.parse(_minStockController.text),
-      unitType: _unitTypeController.text,
-      unitsPerPack: int.parse(_unitsPerPackController.text),
-      barcode: _barcodeController.text,
-      expiryDate: DateFormat('yyyy-MM-dd').parse(_expiryDateController.text),
-      batchNumber: _batchNumberController.text,
-      description: _descriptionController.text,
-      isLowStock: int.parse(_quantityController.text) <= int.parse(_minStockController.text),
-      isExpired: DateFormat('yyyy-MM-dd').parse(_expiryDateController.text).isBefore(DateTime.now()),
-      isNearingExpiry: _isNearingExpiry(DateFormat('yyyy-MM-dd').parse(_expiryDateController.text)),
-      createdAt: originalMedicine.createdAt,
-      updatedAt: DateTime.now(),
-    );
+    try {
+      final unitCost = double.tryParse(_unitCostController.text) ?? 0;
+      final wholesalePrice = double.tryParse(_wholesalePriceController.text) ?? 0;
+      final retailPrice = double.tryParse(_retailPriceController.text) ?? 0;
+      final discountPercentage = double.tryParse(_discountPercentageController.text) ?? 0;
+      final quantity = int.tryParse(_quantityController.text) ?? 0;
+      final minStockLevel = int.tryParse(_minStockController.text) ?? 0;
+      final unitsPerPack = int.tryParse(_unitsPerPackController.text) ?? 1;
+      final expiryDate = DateFormat('yyyy-MM-dd').parse(_expiryDateController.text);
 
-    final success = await context.read<MedicineProvider>().updateMedicine(
-      originalMedicine.id,
-      updatedMedicine.toJson(),
-    );
+      final updatedData = {
+        'name': _nameController.text.trim(),
+        'generic_name': _genericNameController.text.trim(),
+        'category': _medicine!.categoryId,
+        'supplier': _medicine!.supplierId,
+        'unit_cost': unitCost,
+        'wholesale_price': wholesalePrice,
+        'retail_price': retailPrice,
+        'discount_percentage': discountPercentage,
+        'quantity': quantity,
+        'min_stock_level': minStockLevel,
+        'unit_type': _unitTypeController.text.trim(),
+        'units_per_pack': unitsPerPack,
+        'batch_number': _batchNumberController.text.trim(),
+        'barcode': _barcodeController.text.trim(),
+        'description': _descriptionController.text.trim(),
+        'expiry_date': DateFormat('yyyy-MM-dd').format(expiryDate),
+      };
 
-    setState(() => _isLoading = false);
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ Medicine updated successfully')),
+      final success = await context.read<MedicineProvider>().updateMedicine(
+        _medicine!.id,
+        updatedData,
       );
-      setState(() {
-        _isEditing = false;
-        _medicineFuture = _loadMedicine();
-      });
-    } else {
+
+      setState(() => _isSaving = false);
+
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Medicine updated successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        setState(() {
+          _isEditing = false;
+          _loadMedicine();
+        });
+      } else {
+        final error = context.read<MedicineProvider>().error ?? 'Failed to update medicine';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.read<MedicineProvider>().error ?? 'Failed to update medicine'),
+          content: Text('Error: $e'),
           backgroundColor: Colors.red,
         ),
       );
     }
   }
 
-  bool _isNearingExpiry(DateTime expiryDate) {
-    final daysUntilExpiry = expiryDate.difference(DateTime.now()).inDays;
-    return daysUntilExpiry <= 30 && daysUntilExpiry > 0;
-  }
-
   bool _validateInputs() {
-    if (_nameController.text.isEmpty) {
+    if (_nameController.text.trim().isEmpty) {
       _showError('Please enter medicine name');
       return false;
     }
-    if (_genericNameController.text.isEmpty) {
+    if (_genericNameController.text.trim().isEmpty) {
       _showError('Please enter generic name');
       return false;
     }
-    if (_retailPriceController.text.isEmpty) {
+    if (_retailPriceController.text.trim().isEmpty) {
       _showError('Please enter retail price');
       return false;
     }
-    if (_quantityController.text.isEmpty) {
+    if (double.tryParse(_retailPriceController.text) == null) {
+      _showError('Please enter a valid retail price');
+      return false;
+    }
+    if (_quantityController.text.trim().isEmpty) {
       _showError('Please enter quantity');
       return false;
     }
-    if (_minStockController.text.isEmpty) {
+    if (int.tryParse(_quantityController.text) == null) {
+      _showError('Please enter a valid quantity');
+      return false;
+    }
+    if (_minStockController.text.trim().isEmpty) {
       _showError('Please enter minimum stock level');
       return false;
     }
-    if (_expiryDateController.text.isEmpty) {
+    if (int.tryParse(_minStockController.text) == null) {
+      _showError('Please enter a valid minimum stock level');
+      return false;
+    }
+    if (_expiryDateController.text.trim().isEmpty) {
       _showError('Please enter expiry date');
+      return false;
+    }
+    
+    try {
+      DateFormat('yyyy-MM-dd').parse(_expiryDateController.text);
+    } catch (e) {
+      _showError('Please enter a valid expiry date (YYYY-MM-DD)');
       return false;
     }
     
@@ -184,30 +274,105 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+      ),
     );
   }
 
-  Future<void> _deleteMedicine(Medicine medicine) async {
-    final confirmed = await showDeleteConfirmationDialog(
-      context,
-      'Delete Medicine',
-      'Are you sure you want to delete "${medicine.name}"?\n\n'
-      '⚠️ WARNING: This action cannot be undone!\n'
-      'The medicine will be permanently removed from the database.',
+  Future<void> _deleteMedicine() async {
+    if (_medicine == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+              const SizedBox(width: 8),
+              Text(
+                'Delete Medicine',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Are you sure you want to delete "${_medicine!.name}"?',
+                style: GoogleFonts.poppins(fontSize: 15),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '⚠️ WARNING:',
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: Colors.red.shade800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'This action cannot be undone!\nThe medicine will be permanently removed from the database.',
+                      style: GoogleFonts.poppins(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.poppins(color: Colors.grey.shade700),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(
+                'Delete',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
     );
 
-    if (!confirmed) return;
+    if (confirmed != true) return;
 
-    setState(() => _isLoading = true);
+    setState(() => _isSaving = true);
 
-    final success = await context.read<MedicineProvider>().deleteMedicine(medicine.id);
+    final success = await context.read<MedicineProvider>().deleteMedicine(_medicine!.id);
 
-    setState(() => _isLoading = false);
+    setState(() => _isSaving = false);
 
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ Medicine deleted successfully')),
+        const SnackBar(
+          content: Text('✅ Medicine deleted successfully'),
+          backgroundColor: Colors.green,
+        ),
       );
       Navigator.pop(context, true);
     } else {
@@ -223,7 +388,7 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
   Future<void> _selectExpiryDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: DateTime.now().add(const Duration(days: 30)),
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
     );
@@ -233,367 +398,414 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
   }
 
   @override
+  void dispose() {
+    _nameController.dispose();
+    _genericNameController.dispose();
+    _retailPriceController.dispose();
+    _wholesalePriceController.dispose();
+    _unitCostController.dispose();
+    _discountPercentageController.dispose();
+    _quantityController.dispose();
+    _minStockController.dispose();
+    _batchNumberController.dispose();
+    _expiryDateController.dispose();
+    _barcodeController.dispose();
+    _unitTypeController.dispose();
+    _unitsPerPackController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Medicine Details'),
+        backgroundColor: AppConstants.primaryColor,
+        foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () {
+            if (_isEditing) {
+              showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Discard Changes?'),
+                  content: const Text('You have unsaved changes. Are you sure you want to leave?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Stay'),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.pop(context);
+                      },
+                      child: const Text('Leave'),
+                    ),
+                  ],
+                ),
+              );
+            } else {
+              Navigator.pop(context);
+            }
+          },
+        ),
         actions: [
-          if (!_isEditing)
+          if (!_isEditing && _medicine != null)
             IconButton(
               icon: const Icon(Icons.edit),
-              onPressed: () => setState(() => _isEditing = true),
+              onPressed: () {
+                setState(() {
+                  _isEditing = true;
+                });
+              },
               tooltip: 'Edit Medicine',
             ),
-          if (!_isEditing)
+          if (!_isEditing && _medicine != null)
             IconButton(
               icon: const Icon(Icons.delete, color: Colors.red),
-              onPressed: () async {
-                final medicine = await _medicineFuture;
-                if (medicine != null) {
-                  _deleteMedicine(medicine);
-                }
-              },
+              onPressed: _deleteMedicine,
               tooltip: 'Delete Medicine',
             ),
           if (_isEditing)
             TextButton(
-              onPressed: _isLoading ? null : () => setState(() => _isEditing = false),
-              child: const Text('Cancel'),
+              onPressed: _isSaving ? null : _cancelEditing,
+              child: const Text('Cancel', style: TextStyle(color: Colors.white)),
             ),
           if (_isEditing)
-            ElevatedButton(
-              onPressed: _isLoading ? null : () async {
-                final medicine = await _medicineFuture;
-                if (medicine != null) {
-                  _saveMedicine(medicine);
-                }
-              },
-              child: _isLoading 
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Save'),
+            SizedBox(
+              width: 80,
+              height: 36,
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _saveMedicine,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppConstants.primaryColor,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 36),
+                ),
+                child: _isSaving 
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppConstants.primaryColor,
+                        ),
+                      )
+                    : const Text('Save', style: TextStyle(fontSize: 14)),
+              ),
             ),
         ],
       ),
-      body: FutureBuilder<Medicine?>(
-        future: _medicineFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error, size: 64, color: Colors.red.shade300),
-                  const SizedBox(height: 16),
-                  Text('Error loading medicine: ${snapshot.error}'),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        _medicineFuture = _loadMedicine();
-                      });
-                    },
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            );
-          }
-          
-          final medicine = snapshot.data;
-          if (medicine == null) {
-            return const Center(
-              child: Text('Medicine not found'),
-            );
-          }
-          
-          if (!_isEditing) {
-            _populateControllers(medicine);
-          }
-          
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Status Card
-                _buildStatusCard(medicine),
-                const SizedBox(height: 16),
-                
-                // Basic Information
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Basic Information',
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _medicine == null
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.error_outline, size: 64, color: Colors.red.shade300),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Medicine not found',
+                        style: GoogleFonts.poppins(
+                          fontSize: 16,
+                          color: Colors.grey.shade600,
                         ),
-                        const Divider(),
-                        _buildEditableField(
-                          'Medicine Name',
-                          _nameController,
-                          Icons.medical_services,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Generic Name',
-                          _genericNameController,
-                          Icons.science,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildInfoRow('Category', medicine.categoryName),
-                        const SizedBox(height: 12),
-                        _buildInfoRow('Supplier', medicine.supplierName),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Batch Number',
-                          _batchNumberController,
-                          Icons.numbers,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Barcode',
-                          _barcodeController,
-                          Icons.qr_code,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                
-                // Pricing Information
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Pricing Information',
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Divider(),
-                        _buildEditableField(
-                          'Unit Cost (UGX)',
-                          _unitCostController,
-                          Icons.shopping_cart,
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Wholesale Price (UGX)',
-                          _wholesalePriceController,
-                          Icons.inventory,
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Retail Price (UGX)',
-                          _retailPriceController,
-                          Icons.attach_money,
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Discount (%)',
-                          _discountPercentageController,
-                          Icons.local_offer,
-                          keyboardType: TextInputType.number,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                
-                // Stock Information
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Stock Information',
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Divider(),
-                        _buildEditableField(
-                          'Current Stock',
-                          _quantityController,
-                          Icons.inventory,
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Minimum Stock Level',
-                          _minStockController,
-                          Icons.warning,
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Unit Type',
-                          _unitTypeController,
-                          Icons.category,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildEditableField(
-                          'Units Per Pack',
-                          _unitsPerPackController,
-                          Icons.production_quantity_limits,
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 12),
-                        GestureDetector(
-                          onTap: _isEditing ? _selectExpiryDate : null,
-                          child: AbsorbPointer(
-                            absorbing: !_isEditing,
-                            child: _buildEditableField(
-                              'Expiry Date',
-                              _expiryDateController,
-                              Icons.calendar_today,
-                              suffixIcon: _isEditing ? Icons.date_range : null,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                
-                // Description
-                if (_descriptionController.text.isNotEmpty || _isEditing)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Description',
-                            style: GoogleFonts.poppins(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const Divider(),
-                          _buildEditableField(
-                            'Description',
-                            _descriptionController,
-                            Icons.description,
-                            maxLines: 3,
-                          ),
-                        ],
                       ),
-                    ),
+                    ],
                   ),
-              ],
-            ),
-          );
-        },
-      ),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildStatusCard(_medicine!),
+                      const SizedBox(height: 16),
+                      
+                      // Basic Information
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Basic Information',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Divider(),
+                              _buildEditableField(
+                                'Medicine Name',
+                                _nameController,
+                                Icons.medical_services,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Generic Name',
+                                _genericNameController,
+                                Icons.science,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildInfoRow('Category', _medicine!.categoryName ?? 'N/A'),
+                              const SizedBox(height: 12),
+                              _buildInfoRow('Supplier', _medicine!.supplierName ?? 'N/A'),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Batch Number',
+                                _batchNumberController,
+                                Icons.numbers,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Barcode',
+                                _barcodeController,
+                                Icons.qr_code,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Pricing Information
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Pricing Information',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Divider(),
+                              _buildEditableField(
+                                'Unit Cost (UGX)',
+                                _unitCostController,
+                                Icons.shopping_cart,
+                                keyboardType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Wholesale Price (UGX)',
+                                _wholesalePriceController,
+                                Icons.inventory,
+                                keyboardType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Retail Price (UGX)',
+                                _retailPriceController,
+                                Icons.attach_money,
+                                keyboardType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Discount (%)',
+                                _discountPercentageController,
+                                Icons.local_offer,
+                                keyboardType: TextInputType.number,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Stock Information
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Stock Information',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Divider(),
+                              _buildEditableField(
+                                'Current Stock',
+                                _quantityController,
+                                Icons.inventory,
+                                keyboardType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Minimum Stock Level',
+                                _minStockController,
+                                Icons.warning,
+                                keyboardType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Unit Type',
+                                _unitTypeController,
+                                Icons.category,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildEditableField(
+                                'Units Per Pack',
+                                _unitsPerPackController,
+                                Icons.production_quantity_limits,
+                                keyboardType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                              // ✅ FIXED: Removed InkWell and used GestureDetector with proper handling
+                              GestureDetector(
+                                onTap: _isEditing ? _selectExpiryDate : null,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: Colors.grey.shade300),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.calendar_today, size: 20, color: Colors.grey.shade500),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          _expiryDateController.text,
+                                          style: GoogleFonts.poppins(fontSize: 14),
+                                        ),
+                                      ),
+                                      if (_isEditing)
+                                        Icon(Icons.date_range, size: 20, color: AppConstants.primaryColor),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Description
+                      if (_descriptionController.text.isNotEmpty || _isEditing)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Description',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const Divider(),
+                                _buildEditableField(
+                                  'Description',
+                                  _descriptionController,
+                                  Icons.description,
+                                  maxLines: 3,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
     );
   }
 
   Widget _buildStatusCard(Medicine medicine) {
-  // Determine status and colors
-  Color statusColor;
-  IconData statusIcon;
-  String statusText;
-  String statusDetails;
-  
-  if (medicine.isExpired) {
-    statusColor = Colors.red;
-    statusIcon = Icons.dangerous;
-    statusText = 'EXPIRED';
-    statusDetails = 'This medicine expired on ${DateFormat('yyyy-MM-dd').format(medicine.expiryDate)}';
-  } else if (medicine.isLowStock) {
-    statusColor = Colors.orange;
-    statusIcon = Icons.warning;
-    statusText = 'LOW STOCK';
-    statusDetails = 'Current stock: ${medicine.quantity} (Min: ${medicine.minStockLevel})';
-  } else if (medicine.isNearingExpiry) {
-    statusColor = Colors.blue;
-    statusIcon = Icons.event;
-    statusText = 'EXPIRING SOON';
-    statusDetails = 'Expires in ${medicine.daysUntilExpiry} days';
-  } else {
-    statusColor = Colors.green;
-    statusIcon = Icons.check_circle;
-    statusText = 'GOOD';
-    statusDetails = 'Stock: ${medicine.quantity} units';
-  }
-  
-  return Card(
-    color: statusColor.withOpacity(0.1),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: statusColor,
-              borderRadius: BorderRadius.circular(12),
+    Color statusColor;
+    IconData statusIcon;
+    String statusText;
+    String statusDetails;
+    
+    if (medicine.isExpired) {
+      statusColor = Colors.red;
+      statusIcon = Icons.dangerous;
+      statusText = 'EXPIRED';
+      statusDetails = 'This medicine expired on ${DateFormat('yyyy-MM-dd').format(medicine.expiryDate)}';
+    } else if (medicine.isLowStock) {
+      statusColor = Colors.orange;
+      statusIcon = Icons.warning;
+      statusText = 'LOW STOCK';
+      statusDetails = 'Current stock: ${medicine.quantity} (Min: ${medicine.minStockLevel})';
+    } else if (medicine.isNearingExpiry) {
+      statusColor = Colors.blue;
+      statusIcon = Icons.event;
+      statusText = 'EXPIRING SOON';
+      statusDetails = 'Expires in ${medicine.daysUntilExpiry} days';
+    } else {
+      statusColor = Colors.green;
+      statusIcon = Icons.check_circle;
+      statusText = 'GOOD';
+      statusDetails = 'Stock: ${medicine.quantity} units';
+    }
+    
+    return Card(
+      color: statusColor.withOpacity(0.1),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: statusColor,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(statusIcon, color: Colors.white, size: 28),
             ),
-            child: Icon(statusIcon, color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  statusText,
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: statusColor,
-                  ),
-                ),
-                Text(
-                  statusDetails,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                if (medicine.isExpired)
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    '⚠️ This medicine should be removed from active inventory',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.red.shade700,
-                      fontWeight: FontWeight.w500,
+                    statusText,
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: statusColor,
                     ),
                   ),
-              ],
+                  Text(
+                    statusDetails,
+                    style: GoogleFonts.poppins(fontSize: 12),
+                  ),
+                  if (medicine.isExpired)
+                    Text(
+                      '⚠️ This medicine should be removed from active inventory',
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        color: Colors.red.shade700,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildEditableField(
     String label,
@@ -601,7 +813,6 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
     IconData icon, {
     TextInputType keyboardType = TextInputType.text,
     int maxLines = 1,
-    IconData? suffixIcon,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -622,15 +833,16 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
           style: GoogleFonts.poppins(fontSize: 14),
           decoration: InputDecoration(
             prefixIcon: Icon(icon, size: 20, color: Colors.grey.shade500),
-            suffixIcon: suffixIcon != null 
-                ? Icon(suffixIcon, size: 20, color: Colors.grey.shade500)
-                : null,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(color: Colors.grey.shade300),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: AppConstants.primaryColor, width: 2),
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,

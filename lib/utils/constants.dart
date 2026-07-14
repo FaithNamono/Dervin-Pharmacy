@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; 
 
 class AppColors {
   // Logo Brand Colors
@@ -46,10 +47,10 @@ class AppColors {
 }
 
 class AppStrings {
-  static const String appName = 'CT Pharmacy';
-  static const String fullName = 'CT Pharmacy Management System';
+  static const String appName = 'Dervin Pharmacy';
+  static const String fullName = 'Dervin Pharmacy Management System';
   static const String tagline = 'Your Trusted Pharmacy Partner';
-  static const String welcome = 'Welcome to CT Pharmacy';
+  static const String welcome = 'Welcome to Dervin Pharmacy';
   static const String loading = 'Loading...';
 
   static const String dashboard = 'Dashboard';

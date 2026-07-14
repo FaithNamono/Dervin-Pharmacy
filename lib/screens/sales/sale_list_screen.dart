@@ -1,3 +1,5 @@
+// lib/screens/sales/sale_list_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -66,32 +68,64 @@ class _SaleListScreenState extends State<SaleListScreen> {
   }
 
   void _navigateToSaleDetail(String saleId) {
-    if (saleId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Invalid sale ID'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-    
-    print('🔍 Navigating to sale detail with ID: $saleId');
-    
-    Navigator.pushNamed(
-      context,
-      '/sale-detail',
-      arguments: {'sale_id': saleId},
+  if (saleId.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Invalid sale ID'),
+        backgroundColor: Colors.red,
+      ),
     );
+    return;
+  }
+  
+  print('🔍 Navigating to sale detail with ID: $saleId');
+  
+  Navigator.pushNamed(
+    context,
+    '/sale-detail',
+    arguments: {'sale_id': saleId},
+  ).then((result) {
+    // Refresh the list if a sale was deleted
+    if (result == true) {
+      _loadSales();
+    }
+  });
+}
+
+  void _goBack() {
+    // Try to pop first
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      // If can't pop, navigate to home using pushNamedAndRemoveUntil
+      // This replaces the entire stack with the home screen
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/home',
+        (route) => false,
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final isAdmin = authProvider.currentUser?.isAdmin ?? false;
+    
+    // Check if we can pop (there's a previous screen)
+    final canPop = Navigator.canPop(context);
 
     return Scaffold(
       appBar: AppBar(
+        // Show back button only if there's a previous screen
+        leading: IconButton(
+          icon: Icon(
+            canPop ? Icons.arrow_back : Icons.home,
+            color: Colors.white,
+          ),
+          onPressed: _goBack,
+          tooltip: canPop ? 'Back' : 'Home',
+        ),
         title: const Text('Sales'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),

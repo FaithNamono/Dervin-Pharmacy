@@ -1,3 +1,5 @@
+// lib/providers/sale_provider.dart
+
 import 'package:flutter/material.dart';
 import '../models/sale.dart';
 import '../services/api_service.dart';
@@ -188,6 +190,43 @@ class SaleProvider extends ChangeNotifier {
     } catch (e) {
       _error = 'Error: $e';
       print('❌ SALE EXCEPTION: $e');
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ✅ NEW: Delete a sale and return stock
+  Future<bool> deleteSale(String saleId, {bool returnStock = true}) async {
+    try {
+      _isLoading = true;
+      notifyListeners();
+
+      // First, delete the sale via API
+      final response = await _apiService.deleteSale(saleId, returnStock: returnStock);
+
+      if (response['success'] == true) {
+        // Remove the sale from local lists
+        _sales.removeWhere((sale) => sale.saleId == saleId);
+        _saleGroups.remove(saleId);
+        
+        // Refresh daily sales
+        await loadDailySales();
+        
+        _error = null;
+        _isLoading = false;
+        notifyListeners();
+        
+        return true;
+      } else {
+        _error = response['error'] ?? 'Failed to delete sale';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _error = 'Error deleting sale: $e';
+      print('❌ DELETE SALE EXCEPTION: $e');
       _isLoading = false;
       notifyListeners();
       return false;

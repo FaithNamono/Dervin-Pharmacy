@@ -516,7 +516,110 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 }
+// ============================================================
+// STAFF/User MANAGEMENT METHODS (Admin Only)
+// ============================================================
 
+// GET ALL USERS
+Future<List<User>> getAllStaff() async {
+  try {
+    if (_currentUser == null || !_currentUser!.isAdmin) {
+      return [];
+    }
+    return await _authService.getAllStaff();
+  } catch (e) {
+    _error = e.toString();
+    return [];
+  }
+}
+
+// ADD STAFF MEMBER
+Future<bool> addStaff(Map<String, dynamic> staffData) async {
+  _setLoading(true);
+  _clearError();
+
+  try {
+    if (_currentUser == null || !_currentUser!.isAdmin) {
+      _error = 'Unauthorized';
+      _setLoading(false);
+      return false;
+    }
+
+    final success = await _authService.addStaff(staffData);
+    
+    if (!success) {
+      _error = 'Failed to add user';
+    }
+
+    _setLoading(false);
+    return success;
+  } catch (e) {
+    _error = e.toString();
+    _setLoading(false);
+    return false;
+  }
+}
+
+// UPDATE STAFF MEMBER
+Future<bool> updateStaff(int userId, Map<String, dynamic> staffData) async {
+  _setLoading(true);
+  _clearError();
+
+  try {
+    if (_currentUser == null || !_currentUser!.isAdmin) {
+      _error = 'Unauthorized';
+      _setLoading(false);
+      return false;
+    }
+
+    final success = await _authService.updateStaff(userId, staffData);
+    
+    if (!success) {
+      _error = 'Failed to update user';
+    }
+
+    _setLoading(false);
+    return success;
+  } catch (e) {
+    _error = e.toString();
+    _setLoading(false);
+    return false;
+  }
+}
+
+// DELETE STAFF MEMBER
+Future<bool> deleteStaff(int userId) async {
+  _setLoading(true);
+  _clearError();
+
+  try {
+    if (_currentUser == null || !_currentUser!.isAdmin) {
+      _error = 'Unauthorized';
+      _setLoading(false);
+      return false;
+    }
+
+    // Don't allow deleting yourself
+    if (_currentUser!.id == userId) {
+      _error = 'You cannot delete your own account';
+      _setLoading(false);
+      return false;
+    }
+
+    final success = await _authService.deleteStaff(userId);
+    
+    if (!success) {
+      _error = 'Failed to delete user';
+    }
+
+    _setLoading(false);
+    return success;
+  } catch (e) {
+    _error = e.toString();
+    _setLoading(false);
+    return false;
+  }
+}
   // ============================================================
   // LOGOUT
   // ============================================================

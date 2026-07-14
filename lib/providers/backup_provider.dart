@@ -15,6 +15,10 @@ class BackupProvider extends ChangeNotifier {
   String? _error;
   String _backupLocation = 'Backup not available on web';
   List<Map<String, dynamic>> _backupHistory = [];
+  
+  // ✅ New: Retention settings
+  bool _keepForever = true;  // Default: keep all backups forever
+  int _retentionDays = 365;   // If not keeping forever, keep for 1 year
 
   BackupProvider() {
     _init();
@@ -22,12 +26,14 @@ class BackupProvider extends ChangeNotifier {
 
   Future<void> _init() async {
     await _loadSettings();
+    await _loadRetentionSettings(); // ✅ Load retention settings
     if (!kIsWeb) {
       await _setupBackupLocation();
       await _loadBackupHistory();
     }
   }
 
+  // Getters
   bool get autoBackupEnabled => _autoBackupEnabled;
   bool get isBackingUp => _isBackingUp;
   bool get isRestoring => _isRestoring;
@@ -36,6 +42,32 @@ class BackupProvider extends ChangeNotifier {
   String? get error => _error;
   String get backupLocation => _backupLocation;
   List<Map<String, dynamic>> get backupHistory => _backupHistory;
+  bool get keepForever => _keepForever;
+  int get retentionDays => _retentionDays;
+
+  // ✅ New: Load retention settings
+  Future<void> _loadRetentionSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    _keepForever = prefs.getBool('keep_backups_forever') ?? true;
+    _retentionDays = prefs.getInt('backup_retention_days') ?? 365;
+    notifyListeners();
+  }
+
+  // ✅ New: Set retention policy
+  Future<void> setKeepForever(bool keepForever) async {
+    _keepForever = keepForever;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('keep_backups_forever', keepForever);
+    notifyListeners();
+  }
+
+  // ✅ New: Set retention days
+  Future<void> setRetentionDays(int days) async {
+    _retentionDays = days;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('backup_retention_days', days);
+    notifyListeners();
+  }
 
   String get nextBackupTime {
     if (!_autoBackupEnabled) return 'Disabled';
@@ -129,6 +161,7 @@ class BackupProvider extends ChangeNotifier {
     }
   }
 
+  // ✅ UPDATED: performBackup with retention
   Future<bool> performBackup({bool auto = false}) async {
     if (kIsWeb) {
       _error = 'Backup is not supported on web. Please use mobile or desktop version.';
@@ -141,10 +174,8 @@ class BackupProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Create backup data structure
       final backupData = <String, dynamic>{};
       
-      // Add metadata
       final timestamp = DateTime.now();
       backupData['_metadata'] = {
         'version': '1.0.0',
@@ -153,30 +184,34 @@ class BackupProvider extends ChangeNotifier {
         'auto_backup': auto,
       };
       
-      // Add settings
       final prefs = await SharedPreferences.getInstance();
       backupData['settings'] = {
         'auto_backup': prefs.getBool('auto_backup'),
         'language': prefs.getString('language'),
         'theme_mode': prefs.getString('theme_mode'),
+        'keep_backups_forever': prefs.getBool('keep_backups_forever'),
+        'backup_retention_days': prefs.getInt('backup_retention_days'),
       };
       
-      // Save to file
       final backupFileName = 'backup_${timestamp.year}_${timestamp.month}_${timestamp.day}_${timestamp.hour}_${timestamp.minute}.json';
       final backupFile = File('$_backupLocation/$backupFileName');
       await backupFile.writeAsString(jsonEncode(backupData));
       
-      // Clean old backups (keep only last 10)
-      await _cleanOldBackups();
+      // ✅ NEW: Clean old backups based on retention settings
+      if (_keepForever) {
+        // Keep all backups forever - do nothing
+        print('📁 Keeping all backups forever');
+      } else {
+        // Clean backups older than retention days
+        await _cleanOldBackupsByAge(daysToKeep: _retentionDays);
+      }
       
-      // Update last backup info
       _lastBackupTime = timestamp.toIso8601String();
       _lastBackupInfo = 'Last backup: ${_formatDate(timestamp)}';
       
       await prefs.setString('last_backup_time', _lastBackupTime!);
       await prefs.setString('last_backup_file', backupFileName);
       
-      // Refresh backup history
       await _loadBackupHistory();
       
       _isBackingUp = false;
@@ -188,6 +223,56 @@ class BackupProvider extends ChangeNotifier {
       _isBackingUp = false;
       notifyListeners();
       return false;
+    }
+  }
+
+  // ✅ NEW: Clean backups by age
+  Future<void> _cleanOldBackupsByAge({int daysToKeep = 365}) async {
+    if (kIsWeb) return;
+    
+    final backups = await getAvailableBackups();
+    final now = DateTime.now();
+    int deletedCount = 0;
+    
+    for (var backup in backups) {
+      try {
+        final backupDate = DateTime.parse(backup['timestamp']);
+        final daysOld = now.difference(backupDate).inDays;
+        
+        if (daysOld > daysToKeep) {
+          final file = File(backup['path']);
+          if (await file.exists()) {
+            await file.delete();
+            deletedCount++;
+          }
+        }
+      } catch (e) {
+        // Skip if can't parse date
+      }
+    }
+    
+    if (deletedCount > 0) {
+      print('🗑️ Deleted $deletedCount old backups');
+    }
+    
+    await _loadBackupHistory();
+    notifyListeners();
+  }
+
+  // ✅ KEPT but not used automatically (manual cleanup)
+  Future<void> deleteOldBackups({int keepCount = 10}) async {
+    if (kIsWeb) return;
+    
+    final backups = await getAvailableBackups();
+    if (backups.length > keepCount) {
+      for (int i = keepCount; i < backups.length; i++) {
+        final file = File(backups[i]['path']);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      }
+      await _loadBackupHistory();
+      notifyListeners();
     }
   }
 
@@ -211,7 +296,6 @@ class BackupProvider extends ChangeNotifier {
       final backupContent = await backupFile.readAsString();
       final backupData = jsonDecode(backupContent) as Map<String, dynamic>;
       
-      // Restore settings
       if (backupData['settings'] != null) {
         final prefs = await SharedPreferences.getInstance();
         final settings = backupData['settings'] as Map<String, dynamic>;
@@ -225,6 +309,14 @@ class BackupProvider extends ChangeNotifier {
         }
         if (settings['theme_mode'] != null) {
           await prefs.setString('theme_mode', settings['theme_mode'] as String);
+        }
+        if (settings['keep_backups_forever'] != null) {
+          await prefs.setBool('keep_backups_forever', settings['keep_backups_forever'] as bool);
+          _keepForever = settings['keep_backups_forever'] as bool;
+        }
+        if (settings['backup_retention_days'] != null) {
+          await prefs.setInt('backup_retention_days', settings['backup_retention_days'] as int);
+          _retentionDays = settings['backup_retention_days'] as int;
         }
       }
       
@@ -308,20 +400,8 @@ class BackupProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _cleanOldBackups() async {
-    if (kIsWeb) return;
-    
-    final backups = await getAvailableBackups();
-    if (backups.length > 10) {
-      for (int i = 10; i < backups.length; i++) {
-        final file = File(backups[i]['path']);
-        if (await file.exists()) {
-          await file.delete();
-        }
-      }
-    }
-  }
-
+  // ❌ REMOVED: _cleanOldBackups() - replaced by age-based cleanup
+  
   String _formatDate(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} '
         '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}:${date.second.toString().padLeft(2, '0')}';

@@ -193,17 +193,95 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
         const SnackBar(
           content: Text('✅ Medicine added successfully'),
           backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
         ),
       );
-      Navigator.pop(context, true);
+      
+      // Clear the form
+      _clearForm();
+      
+      // Show success dialog
+      _showSuccessDialog();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.error ?? 'Failed to add medicine'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(provider.error ?? 'Failed to add medicine'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
+  }
+
+  void _clearForm() {
+    _nameController.clear();
+    _genericNameController.clear();
+    _unitCostController.clear();
+    _wholesalePriceController.clear();
+    _retailPriceController.clear();
+    _discountController.clear();
+    _quantityController.clear();
+    _minStockController.clear();
+    _unitsPerPackController.clear();
+    _batchNumberController.clear();
+    _barcodeController.clear();
+    _descriptionController.clear();
+    setState(() {
+      _expiryDate = null;
+      _selectedCategory = null;
+      _selectedSupplier = null;
+      _unitType = 'tablet';
+      _expiryError = null;
+    });
+  }
+
+  void _showSuccessDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.green),
+              const SizedBox(width: 8),
+              const Text('Success!'),
+            ],
+          ),
+          content: const Text(
+            'Medicine has been added successfully.\n\nWould you like to add another medicine?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Close dialog
+                // Use popUntil to go back to the home screen
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              },
+              child: const Text('Go Back'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Close dialog
+                // Form is already cleared, just stay on this screen
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Ready to add another medicine'),
+                    backgroundColor: Colors.blue,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+              ),
+              child: const Text('Add Another'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -243,12 +321,22 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Add Medicine'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.home),
+            onPressed: () {
+              // Navigate to home screen
+              Navigator.of(context).popUntil((route) => route.isFirst);
+            },
+            tooltip: 'Go to Home',
+          ),
+        ],
       ),
-      body: Consumer<MedicineProvider>(
-        builder: (context, provider, child) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Form(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Consumer<MedicineProvider>(
+          builder: (context, provider, child) {
+            return Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -378,55 +466,60 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ),
                           const SizedBox(height: 12),
 
-                          // FIXED: Wrapped Row in SingleChildScrollView to prevent overflow
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: MediaQuery.of(context).size.width * 0.42,
-                                  child: CustomTextField(
-                                    controller: _quantityController,
-                                    label: 'Quantity *',
-                                    prefixIcon: Icons.inventory,
-                                    keyboardType: TextInputType.number,
-                                    validator: Validators.integer,
-                                  ),
+                          // Fixed: Quantity and Unit Type Row with proper spacing
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(
+                                flex: 2,
+                                child: CustomTextField(
+                                  controller: _quantityController,
+                                  label: 'Quantity *',
+                                  prefixIcon: Icons.inventory,
+                                  keyboardType: TextInputType.number,
+                                  validator: Validators.integer,
                                 ),
-                                const SizedBox(width: 12),
-                                SizedBox(
-                                  width: MediaQuery.of(context).size.width * 0.42,
-                                  child: DropdownButtonFormField<String>(
-                                    value: _unitType,
-                                    decoration: InputDecoration(
-                                      labelText: 'Unit Type',
-                                      prefixIcon: const Icon(Icons.science),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 12,
-                                      ),
+                              ),
+                              const SizedBox(width: 12),
+                              Flexible(
+                                flex: 3,
+                                child: DropdownButtonFormField<String>(
+                                  value: _unitType,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: 'Unit Type',
+                                    labelStyle: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.grey.shade700,
                                     ),
-                                    items: _unitTypes.map((type) {
-                                      return DropdownMenuItem(
-                                        value: type,
-                                        child: Text(
-                                          type[0].toUpperCase() + type.substring(1),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _unitType = value!;
-                                      });
-                                    },
+                                    prefixIcon: const Icon(Icons.science, size: 20),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    isDense: true,
                                   ),
+                                  items: _unitTypes.map((type) {
+                                    return DropdownMenuItem(
+                                      value: type,
+                                      child: Text(
+                                        type[0].toUpperCase() + type.substring(1),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 14),
+                                      ),
+                                    );
+                                  }).toList(),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _unitType = value!;
+                                    });
+                                  },
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 12),
 
@@ -532,6 +625,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ),
                           const SizedBox(height: 16),
 
+                          // Fixed: Barcode Row
                           Row(
                             children: [
                               Expanded(
@@ -603,9 +697,9 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                   const SizedBox(height: 16),
                 ],
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

@@ -23,12 +23,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   final _addressController = TextEditingController();
-  
+
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   int _currentStep = 0;
-  bool _useEmailVerification = true;
-  
+
   // Password strength
   PasswordStrength _passwordStrength = PasswordStrength.weak;
 
@@ -68,17 +67,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
       };
 
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      
+
       final success = await authProvider.register(registerData);
-      
-      if (success && mounted) {
+
+      if (!mounted) return;
+
+      if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Registration successful! Please verify your account.'),
             backgroundColor: Colors.green,
           ),
         );
-        
+
         Navigator.pushNamed(
           context,
           '/otp-verification',
@@ -88,6 +89,73 @@ class _RegisterScreenState extends State<RegisterScreen> {
             'purpose': 'verification',
           },
         );
+        return;
+      }
+
+      // Registration failed. Check whether it's because the account already
+      // exists — this commonly happens when a previous attempt succeeded
+      // server-side but the response never made it back to the client
+      // (e.g. a slow cold-start on the backend causing a client-side timeout,
+      // which is common on free-tier hosting).
+      // In that case, offer to resend the OTP and continue to verification
+      // instead of leaving the user stuck with no way forward.
+      final errorText = (authProvider.error ?? '').toLowerCase();
+      final looksLikeDuplicate = errorText.contains('already exists') ||
+          errorText.contains('already registered');
+
+      if (looksLikeDuplicate) {
+        final shouldVerify = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Account Already Exists'),
+            content: Text(
+              'An account with ${_emailController.text.trim()} already exists. '
+              'This can happen if a previous registration attempt succeeded but '
+              'the app didn\'t receive confirmation.\n\n'
+              'Would you like us to resend a verification code to this email instead?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('CANCEL'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('RESEND CODE'),
+              ),
+            ],
+          ),
+        );
+
+        if (shouldVerify == true && mounted) {
+          final otpSent = await authProvider.sendVerificationOtp(
+            _emailController.text.trim(),
+          );
+
+          if (!mounted) return;
+
+          if (otpSent) {
+            Navigator.pushNamed(
+              context,
+              '/otp-verification',
+              arguments: {
+                'destination': _emailController.text.trim(),
+                'type': 'email',
+                'purpose': 'verification',
+              },
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  authProvider.error ??
+                      'Failed to resend code. Please try logging in, or contact support.',
+                ),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
       }
     }
   }
@@ -99,6 +167,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         title: const Text('Create Account'),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        // Explicitly set a visible color for the title text and back arrow —
+        // without this they were inheriting white from the global theme
+        // (used for colored app bars elsewhere) and disappearing against
+        // this screen's light/transparent background.
+        foregroundColor: AppColors.primaryGreen,
+        iconTheme: const IconThemeData(color: AppColors.primaryGreen),
       ),
       body: Consumer<AuthProvider>(
         builder: (context, authProvider, child) {
@@ -140,7 +214,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                         ),
-                        
+
                         // Main illustration - Centered with less content
                         Center(
                           child: Column(
@@ -250,35 +324,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-
-                  // Verification Method Toggle
-                  if (_currentStep == 1)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.veryLightGreen,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Verify via:',
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              _buildVerificationMethod('Email', true, _useEmailVerification),
-                              const SizedBox(width: 10),
-                              _buildVerificationMethod('Phone', false, !_useEmailVerification),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
 
                   // Form
                   Form(
@@ -535,7 +580,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ],
                   ),
-                  
+
                   const SizedBox(height: 4),
                 ],
               ),
@@ -620,34 +665,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildVerificationMethod(String label, bool isEmail, bool isSelected) {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _useEmailVerification = isEmail;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryGreen : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppColors.primaryGreen : Colors.grey.shade300,
-          ),
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.poppins(
-            color: isSelected ? Colors.white : Colors.grey.shade700,
-            fontSize: 10,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ),
     );
   }
 }

@@ -693,18 +693,19 @@ class _AddPrescriptionTabState extends State<AddPrescriptionTab> {
   }
 
   void _showMedicineQuantityDialog(Medicine medicine) {
-    final quantityController = TextEditingController();
-    final dosageController = TextEditingController();
-    final durationController = TextEditingController();
+  final quantityController = TextEditingController();
+  final dosageController = TextEditingController();
+  final durationController = TextEditingController();
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('Add ${medicine.name}'),
-          content: SizedBox(
-            width: double.maxFinite,
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (BuildContext context) {
+      return AlertDialog(
+        title: Text('Add ${medicine.name}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(  // <-- ADD THIS to prevent overflow
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -740,44 +741,45 @@ class _AddPrescriptionTabState extends State<AddPrescriptionTab> {
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('CANCEL'),
-            ),
-            TextButton(
-              onPressed: () {
-                final qty = int.tryParse(quantityController.text) ?? 0;
-                if (qty <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter valid quantity')),
-                  );
-                  return;
-                }
-                if (qty > medicine.quantity) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Insufficient stock. Available: ${medicine.quantity}')),
-                  );
-                  return;
-                }
-                setState(() {
-                  _prescriptionItems.add(PrescriptionItemModel(
-                    medicineId: medicine.id,
-                    medicineName: medicine.name,
-                    quantity: qty,
-                    dosageInstructions: dosageController.text,
-                    duration: durationController.text,
-                  ));
-                });
-                Navigator.pop(context);
-              },
-              child: const Text('ADD'),
-            ),
-          ],
-        );
-      },
-    );
-  }
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('CANCEL'),
+          ),
+          TextButton(
+            onPressed: () {
+              final qty = int.tryParse(quantityController.text) ?? 0;
+              if (qty <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter valid quantity')),
+                );
+                return;
+              }
+              if (qty > medicine.quantity) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Insufficient stock. Available: ${medicine.quantity}')),
+                );
+                return;
+              }
+              setState(() {
+                _prescriptionItems.add(PrescriptionItemModel(
+                  medicineId: medicine.id,
+                  medicineName: medicine.name,
+                  quantity: qty,
+                  dosageInstructions: dosageController.text,
+                  duration: durationController.text,
+                ));
+              });
+              Navigator.pop(context);
+            },
+            child: const Text('ADD'),
+          ),
+        ],
+      );
+    },
+  );
+}
 
   @override
   Widget build(BuildContext context) {

@@ -8,6 +8,7 @@ import '../../providers/backup_provider.dart';
 import '../../models/theme_model.dart';
 import '../../widgets/custom_button.dart';
 import '../../utils/constants.dart';
+import 'user_management_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -30,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final user = authProvider.currentUser;
+    final isAdmin = authProvider.isAdmin;
 
     return Scaffold(
       appBar: AppBar(
@@ -117,14 +119,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               const SizedBox(height: 16),
 
+              // ✅ User Management - Admin Only
+              if (isAdmin) ...[
+                _buildSectionHeader('User Management'),
+                _buildAccountTile(
+                  icon: Icons.people_outline,
+                  title: 'Manage Users',
+                  subtitle: 'Add, edit, or remove system users',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const UserManagementScreen()),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+
               // Appearance Section
               _buildSectionHeader('Appearance'),
               _buildThemeSelector(settingsProvider),
 
               const SizedBox(height: 16),
 
-              // Data & Backup
+              // Data & Backup Section
               _buildSectionHeader('Data & Backup'),
+              
+              // Auto Backup Switch
               Card(
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -156,6 +177,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   activeColor: AppColors.primaryGreen,
                 ),
               ),
+
+              // Backup Now Button
               Card(
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -175,6 +198,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: backupProvider.isBackingUp ? null : () => _performBackup(context, backupProvider),
                 ),
               ),
+
+              // Restore Data Button
               Card(
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -194,6 +219,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: backupProvider.isRestoring ? null : () => _showRestoreDialog(context, backupProvider),
                 ),
               ),
+
+              // Backup Location
               if (backupProvider.backupLocation.isNotEmpty && backupProvider.backupLocation != 'Backup not available on web')
                 Padding(
                   padding: const EdgeInsets.only(left: 16, top: 8),
@@ -210,6 +237,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                 ),
+
+              // ✅ New: Backup Retention Settings (Admin Only)
+              if (isAdmin) ...[
+                const SizedBox(height: 8),
+                Card(
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.settings, color: AppColors.primaryGreen, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Backup Retention',
+                              style: GoogleFonts.poppins(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                color: AppColors.primaryGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SwitchListTile(
+                          title: const Text('Keep Backups Forever'),
+                          subtitle: const Text('Never delete old backups automatically'),
+                          value: backupProvider.keepForever,
+                          onChanged: (value) async {
+                            await backupProvider.setKeepForever(value);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    value 
+                                        ? 'Backups will be kept forever' 
+                                        : 'Backups will be kept for ${backupProvider.retentionDays} days'
+                                  ),
+                                  backgroundColor: Colors.green,
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          },
+                          activeColor: AppColors.primaryGreen,
+                        ),
+                        if (!backupProvider.keepForever) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Retention Period: ${backupProvider.retentionDays} days',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              ElevatedButton(
+                                onPressed: () => _showRetentionDialog(context, backupProvider),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primaryGreen,
+                                  minimumSize: const Size(80, 36),
+                                ),
+                                child: const Text(
+                                  'Change',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 16),
 
@@ -362,162 +471,241 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ============================================================
-  // CHANGE PASSWORD DIALOG - WITH EYE ICONS AND WORKING API
+  // CHANGE PASSWORD DIALOG
   // ============================================================
 
   void _showChangePasswordDialog(BuildContext context, AuthProvider authProvider) {
-  final currentPasswordController = TextEditingController();
-  final newPasswordController = TextEditingController();
-  final confirmPasswordController = TextEditingController();
-  
-  bool _obscureCurrent = true;
-  bool _obscureNew = true;
-  bool _obscureConfirm = true;
-  
-  showDialog(
-    context: context,
-    barrierDismissible: false,  // ✅ Prevent dismissing while loading
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        return AlertDialog(
-          title: const Text('Change Password'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: currentPasswordController,
-                  decoration: InputDecoration(
-                    labelText: 'Current Password',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureCurrent ? Icons.visibility_off : Icons.visibility,
-                        color: Colors.grey,
+    final currentPasswordController = TextEditingController();
+    final newPasswordController = TextEditingController();
+    final confirmPasswordController = TextEditingController();
+    
+    bool _obscureCurrent = true;
+    bool _obscureNew = true;
+    bool _obscureConfirm = true;
+    
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: const Text('Change Password'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: currentPasswordController,
+                    decoration: InputDecoration(
+                      labelText: 'Current Password',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureCurrent ? Icons.visibility_off : Icons.visibility,
+                          color: Colors.grey,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscureCurrent = !_obscureCurrent;
+                          });
+                        },
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscureCurrent = !_obscureCurrent;
-                        });
-                      },
                     ),
+                    obscureText: _obscureCurrent,
                   ),
-                  obscureText: _obscureCurrent,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: newPasswordController,
-                  decoration: InputDecoration(
-                    labelText: 'New Password',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureNew ? Icons.visibility_off : Icons.visibility,
-                        color: Colors.grey,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: newPasswordController,
+                    decoration: InputDecoration(
+                      labelText: 'New Password',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureNew ? Icons.visibility_off : Icons.visibility,
+                          color: Colors.grey,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscureNew = !_obscureNew;
+                          });
+                        },
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscureNew = !_obscureNew;
-                        });
-                      },
                     ),
+                    obscureText: _obscureNew,
                   ),
-                  obscureText: _obscureNew,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmPasswordController,
-                  decoration: InputDecoration(
-                    labelText: 'Confirm New Password',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureConfirm ? Icons.visibility_off : Icons.visibility,
-                        color: Colors.grey,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmPasswordController,
+                    decoration: InputDecoration(
+                      labelText: 'Confirm New Password',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureConfirm ? Icons.visibility_off : Icons.visibility,
+                          color: Colors.grey,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscureConfirm = !_obscureConfirm;
+                          });
+                        },
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscureConfirm = !_obscureConfirm;
-                        });
-                      },
                     ),
+                    obscureText: _obscureConfirm,
                   ),
-                  obscureText: _obscureConfirm,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Password must be at least 6 characters',
-                  style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'Password must be at least 6 characters',
+                    style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                if (mounted) {
-                  Navigator.of(context).pop();
-                }
-              },
-              child: const Text('CANCEL'),
-            ),
-            TextButton(
-              onPressed: () async {
-                final currentPassword = currentPasswordController.text;
-                final newPassword = newPasswordController.text;
-                final confirmPassword = confirmPasswordController.text;
-                
-                if (newPassword != confirmPassword) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Passwords do not match'), backgroundColor: Colors.red),
-                  );
-                  return;
-                }
-                
-                if (newPassword.length < 6) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Password must be at least 6 characters'), backgroundColor: Colors.red),
-                  );
-                  return;
-                }
-                
-                // Show loading indicator
-                setState(() {
-                  // This will rebuild the dialog with loading state if needed
-                });
-                
-                // Call the API
-                final success = await authProvider.updatePassword(currentPassword, newPassword);
-                
-                if (success && mounted) {
-                  // Close the dialog
-                  Navigator.of(context).pop();
+            actions: [
+              TextButton(
+                onPressed: () {
+                  if (mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: const Text('CANCEL'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final currentPassword = currentPasswordController.text;
+                  final newPassword = newPasswordController.text;
+                  final confirmPassword = confirmPasswordController.text;
                   
-                  // Show success message
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Password changed successfully!'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                } else if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(authProvider.error ?? 'Failed to change password'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              },
-              child: const Text('UPDATE'),
+                  if (newPassword != confirmPassword) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Passwords do not match'), backgroundColor: Colors.red),
+                    );
+                    return;
+                  }
+                  
+                  if (newPassword.length < 6) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Password must be at least 6 characters'), backgroundColor: Colors.red),
+                    );
+                    return;
+                  }
+                  
+                  final success = await authProvider.updatePassword(currentPassword, newPassword);
+                  
+                  if (success && mounted) {
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Password changed successfully!'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  } else if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(authProvider.error ?? 'Failed to change password'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                },
+                child: const Text('UPDATE'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  // ============================================================
+  // BACKUP RETENTION DIALOG
+  // ============================================================
+
+  void _showRetentionDialog(BuildContext context, BackupProvider backupProvider) {
+    final TextEditingController controller = TextEditingController(
+      text: backupProvider.retentionDays.toString(),
+    );
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Backup Retention Period'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Set the number of days to keep backups before automatic deletion.',
+              style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey[600]),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Days to keep backups',
+                hintText: 'e.g., 365',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                suffixIcon: const Icon(Icons.calendar_today, size: 18),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Min: 30 days | Max: 1000 days',
+              style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[500]),
             ),
           ],
-        );
-      },
-    ),
-  );
-}
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final value = int.tryParse(controller.text);
+              if (value == null || value < 30) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter at least 30 days'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+              if (value > 1000) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Maximum is 1000 days'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+              await backupProvider.setRetentionDays(value);
+              Navigator.pop(context);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Backup retention updated to $value days'),
+                    backgroundColor: Colors.green,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGreen,
+            ),
+            child: const Text('SAVE'),
+          ),
+        ],
+      ),
+    );
+  }
 
   // ============================================================
   // ALL OTHER DIALOGS
@@ -534,7 +722,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             _buildInfoRow('App Name', 'Dervin Pharmacy'),
             _buildInfoRow('Version', '1.0.0'),
-            _buildInfoRow('Build', '2024.03.11'),
+            _buildInfoRow('Build', '2026.06.25'),
             _buildInfoRow('Flutter', '3.16.0'),
             _buildInfoRow('Dart', '3.2.0'),
             const Divider(),
@@ -568,7 +756,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Last Updated: March 11, 2024',
+                  'Last Updated: June 25, 2026',
                   style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey),
                 ),
                 const SizedBox(height: 16),
@@ -587,7 +775,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   '• Unauthorized access to other accounts\n'
                   '• Using the system for illegal purposes'),
                 _buildSection('5. Limitation of Liability', 
-                  'Dervin Pharmacy shall not be liable for any indirect, incidental, or consequential damages arising from the use of this system.'),
+                  'Dervin Pharmacy shall not be liable for any indirect, incidental or consequential damages arising from the use of this system.'),
               ],
             ),
           ),
@@ -615,7 +803,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Last Updated: March 11, 2024',
+                  'Last Updated: June 25, 2026',
                   style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey),
                 ),
                 const SizedBox(height: 16),

@@ -18,40 +18,29 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
-  bool _useEmail = true; // Toggle between email and phone
 
   @override
   void dispose() {
     _emailController.dispose();
-    _phoneController.dispose();
     super.dispose();
   }
 
   Future<void> _handleForgotPassword() async {
     if (_formKey.currentState!.validate()) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      
-      bool success;
-      String destination;
-      
-      if (_useEmail) {
-        success = await authProvider.forgotPassword(_emailController.text.trim());
-        destination = _emailController.text.trim();
-      } else {
-        // For phone, we need to implement a similar method
-        // For now, we'll use email as fallback
-        success = await authProvider.forgotPassword(_emailController.text.trim());
-        destination = _phoneController.text.trim();
-      }
-      
-      if (success && mounted) {
+
+      final destination = _emailController.text.trim();
+      final success = await authProvider.forgotPassword(destination);
+
+      if (!mounted) return;
+
+      if (success) {
         Navigator.pushNamed(
           context,
           '/otp-verification-reset',
           arguments: {
             'destination': destination,
-            'type': _useEmail ? 'email' : 'phone',
+            'type': 'email',
             'purpose': 'reset',
           },
         );
@@ -66,6 +55,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         title: const Text('Forgot Password'),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        // Explicitly set a visible color for the title text and back arrow —
+        // without this they inherit white from the global theme and vanish
+        // against this screen's light/transparent background.
+        foregroundColor: AppConstants.primaryColor,
+        iconTheme: const IconThemeData(color: AppConstants.primaryColor),
       ),
       body: Consumer<AuthProvider>(
         builder: (context, authProvider, child) {
@@ -92,7 +86,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    
+
                     Text(
                       'Forgot Password?',
                       textAlign: TextAlign.center,
@@ -103,9 +97,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    
+
                     Text(
-                      'Enter your ${_useEmail ? "email address" : "phone number"} and we\'ll send you instructions to reset your password.',
+                      'Enter your email address and we\'ll send you instructions to reset your password.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
                         fontSize: 14,
@@ -113,29 +107,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 32),
-
-                    // Toggle between email and phone
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.veryLightGreen,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: _buildToggleButton('Email', true, _useEmail),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _buildToggleButton('Phone', false, !_useEmail),
-                          ),
-                        ],
-                      ),
-                    ),
-                    
-                    const SizedBox(height: 24),
 
                     // Error message
                     if (authProvider.error != null) ...[
@@ -155,24 +126,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       const SizedBox(height: 20),
                     ],
 
-                    // Email or Phone field
-                    if (_useEmail)
-                      CustomTextField(
-                        controller: _emailController,
-                        label: 'Email Address',
-                        prefixIcon: Icons.email_outlined,
-                        keyboardType: TextInputType.emailAddress,
-                        validator: Validators.email,
-                      )
-                    else
-                      CustomTextField(
-                        controller: _phoneController,
-                        label: 'Phone Number',
-                        prefixIcon: Icons.phone_outlined,
-                        keyboardType: TextInputType.phone,
-                        validator: Validators.phone,
-                      ),
-                    
+                    CustomTextField(
+                      controller: _emailController,
+                      label: 'Email Address',
+                      prefixIcon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      validator: Validators.email,
+                    ),
+
                     const SizedBox(height: 32),
 
                     // Send button
@@ -212,32 +173,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildToggleButton(String label, bool isEmail, bool isSelected) {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _useEmail = isEmail;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? AppConstants.primaryColor : Colors.white,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.poppins(
-            color: isSelected ? Colors.white : Colors.grey[700],
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-          ),
-        ),
       ),
     );
   }

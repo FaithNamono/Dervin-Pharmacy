@@ -1,3 +1,5 @@
+// lib/services/api_service.dart
+
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'storage_service.dart';
@@ -101,14 +103,13 @@ class ApiService {
   }
 
   // =====================================================
-  // RESPONSE HANDLER - NOW RETURNS CONSISTENT FORMAT
+  // RESPONSE HANDLER
   // =====================================================
 
   Map<String, dynamic> _handleResponse(http.Response response) {
     print('STATUS CODE: ${response.statusCode}');
     print('RESPONSE BODY: ${response.body}');
 
-    // Handle empty response body
     if (response.body.isEmpty) {
       final isSuccess = response.statusCode >= 200 && response.statusCode < 300;
       return {
@@ -119,7 +120,6 @@ class ApiService {
       };
     }
 
-    // Parse the response body
     dynamic data;
     try {
       data = jsonDecode(response.body);
@@ -132,16 +132,14 @@ class ApiService {
       };
     }
 
-    // Handle successful response (2xx status codes)
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return {
         'success': true,
-        'data': data,  // Can be List, Map, String, etc.
+        'data': data,
         'statusCode': response.statusCode,
       };
     }
 
-    // Handle error response
     String errorMessage = 'Something went wrong';
 
     if (data is Map<String, dynamic>) {
@@ -154,7 +152,6 @@ class ApiService {
       } else if (data.containsKey('non_field_errors')) {
         errorMessage = data['non_field_errors'].toString();
       } else {
-        // Try to get first error message from Django REST framework
         final firstKey = data.keys.firstWhere(
           (k) => data[k] is List && data[k].isNotEmpty,
           orElse: () => '',
@@ -171,7 +168,7 @@ class ApiService {
 
     return {
       'success': false,
-      'data': data,  // Include the error data for debugging
+      'data': data,
       'error': errorMessage,
       'statusCode': response.statusCode,
     };
@@ -212,18 +209,18 @@ class ApiService {
   Future<Map<String, dynamic>> getCurrentUser() async {
     return await get('/api/auth/current-user/');
   }
+
   Future<Map<String, dynamic>> updatePassword(
-  int userId,
-  String currentPassword,
-  String newPassword,
-) async {
-  // Use the correct auth endpoint
-  return await post('/api/auth/change-password/', {
-    'current_password': currentPassword,
-    'new_password': newPassword,
-    'confirm_password': newPassword,
-  });
-}
+    int userId,
+    String currentPassword,
+    String newPassword,
+  ) async {
+    return await post('/api/auth/change-password/', {
+      'current_password': currentPassword,
+      'new_password': newPassword,
+      'confirm_password': newPassword,
+    });
+  }
 
   // =====================================================
   // MEDICINES
@@ -332,39 +329,87 @@ class ApiService {
       '/api/reports/sales/?start=$startDate&end=$endDate',
     );
   }
+
   Future<Map<String, dynamic>> getSaleItems(String saleId) async {
-  try {
-    final token = await _storageService.getToken();
-    
-    final response = await http.get(
-      Uri.parse('$baseUrl/api/sales/items/$saleId/'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null && token.isNotEmpty)
-          'Authorization': 'Token $token',
-      },
-    );
-    
-    if (response.statusCode == 200) {
-      return {
-        'success': true,
-        'data': jsonDecode(response.body),
-      };
-    } else {
+    try {
+      final token = await _storageService.getToken();
+      
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/sales/items/$saleId/'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty)
+            'Authorization': 'Token $token',
+        },
+      );
+      
+      if (response.statusCode == 200) {
+        return {
+          'success': true,
+          'data': jsonDecode(response.body),
+        };
+      } else {
+        return {
+          'success': false,
+          'error': 'Failed to get sale items: ${response.statusCode}',
+        };
+      }
+    } catch (e) {
+      print('Get Sale Items Error: $e');
       return {
         'success': false,
-        'error': 'Failed to get sale items: ${response.statusCode}',
+        'error': 'Failed to get sale items: $e',
       };
     }
-  } catch (e) {
-    print('Get Sale Items Error: $e');
-    return {
-      'success': false,
-      'error': 'Failed to get sale items: $e',
-    };
   }
-}
-  
+
+  // ✅ NEW: Get sale by sale_id (for detail view)
+  Future<Map<String, dynamic>> getSaleById(String saleId) async {
+    try {
+      final token = await _storageService.getToken();
+      
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/sales/by-id/$saleId/'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty)
+            'Authorization': 'Token $token',
+        },
+      );
+
+      print('📋 GET SALE BY ID RESPONSE: ${response.statusCode}');
+      print('📋 GET SALE BY ID BODY: ${response.body}');
+
+      return _handleResponse(response);
+    } catch (e) {
+      print('📋 GET SALE BY ID ERROR: $e');
+      return _networkError(e);
+    }
+  }
+
+  // ✅ NEW: Delete sale with stock return
+  Future<Map<String, dynamic>> deleteSale(String saleId, {bool returnStock = true}) async {
+    try {
+      final token = await _storageService.getToken();
+      
+      final response = await http.delete(
+        Uri.parse('$baseUrl/api/sales/$saleId/delete/?return_stock=$returnStock'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty)
+            'Authorization': 'Token $token',
+        },
+      );
+
+      print('🗑️ DELETE SALE RESPONSE: ${response.statusCode}');
+      print('🗑️ DELETE SALE BODY: ${response.body}');
+
+      return _handleResponse(response);
+    } catch (e) {
+      print('🗑️ DELETE SALE ERROR: $e');
+      return _networkError(e);
+    }
+  }
 
   // =====================================================
   // REPORTS
@@ -440,20 +485,20 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> createCreditSale(
-  Map<String, dynamic> data,
-) async {
-  // 🔍 DEBUG: Log the request
-  print('📤 API SERVICE - SENDING TO /api/credit/sales/');
-  print('📤 REQUEST BODY: $data');
-  print('📤 TOTAL_AMOUNT: ${data['total_amount']}');
-  
-  final response = await post('/api/credit/sales/', data);
-  
-  print('📥 API SERVICE - RESPONSE STATUS: ${response['statusCode']}');
-  print('📥 API SERVICE - RESPONSE BODY: ${response['data']}');
-  
-  return response;
-}
+    Map<String, dynamic> data,
+  ) async {
+    print('📤 API SERVICE - SENDING TO /api/credit/sales/');
+    print('📤 REQUEST BODY: $data');
+    print('📤 TOTAL_AMOUNT: ${data['total_amount']}');
+    
+    final response = await post('/api/credit/sales/', data);
+    
+    print('📥 API SERVICE - RESPONSE STATUS: ${response['statusCode']}');
+    print('📥 API SERVICE - RESPONSE BODY: ${response['data']}');
+    
+    return response;
+  }
+
   // =====================================================
   // PRESCRIPTIONS
   // =====================================================
@@ -467,71 +512,66 @@ class ApiService {
   ) async {
     return await post('/api/prescriptions/', data);
   }
-  // In api_service.dart - add this method:
 
-Future<Map<String, dynamic>> postFile(String endpoint, String filePath) async {
-  try {
-    final token = await _storageService.getToken();
-    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
-    
-    request.headers['Authorization'] = 'Token $token';
-    request.files.add(await http.MultipartFile.fromPath('image', filePath));
-    
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-    
-    return _handleResponse(response);
-  } catch (e) {
-    return _networkError(e);
+  Future<Map<String, dynamic>> postFile(String endpoint, String filePath) async {
+    try {
+      final token = await _storageService.getToken();
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
+      
+      request.headers['Authorization'] = 'Token $token';
+      request.files.add(await http.MultipartFile.fromPath('image', filePath));
+      
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+      
+      return _handleResponse(response);
+    } catch (e) {
+      return _networkError(e);
+    }
   }
-}
 
-
-Future<Map<String, dynamic>> postWithImage(
-  String endpoint, 
-  Map<String, dynamic> data, 
-  Uint8List imageBytes,
-  String imageFieldName
-) async {
-  try {
-    final token = await _storageService.getToken();
-    
-    var request = http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
-    
-    // Add headers
-    request.headers['Authorization'] = 'Token $token';
-    
-    // Add text fields
-    data.forEach((key, value) {
-      if (value != null) {
-        if (key == 'items') {
-          request.fields[key] = jsonEncode(value);
-        } else {
-          request.fields[key] = value.toString();
+  Future<Map<String, dynamic>> postWithImage(
+    String endpoint, 
+    Map<String, dynamic> data, 
+    Uint8List imageBytes,
+    String imageFieldName
+  ) async {
+    try {
+      final token = await _storageService.getToken();
+      
+      var request = http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'));
+      
+      request.headers['Authorization'] = 'Token $token';
+      
+      data.forEach((key, value) {
+        if (value != null) {
+          if (key == 'items') {
+            request.fields[key] = jsonEncode(value);
+          } else {
+            request.fields[key] = value.toString();
+          }
         }
-      }
-    });
-    
-    // Add image file
-    request.files.add(http.MultipartFile.fromBytes(
-      imageFieldName,
-      imageBytes,
-      filename: 'prescription_${DateTime.now().millisecondsSinceEpoch}.jpg',
-      contentType: MediaType('image', 'jpeg'),
-    ));
-    
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-    
-    print('📸 IMAGE UPLOAD RESPONSE: ${response.statusCode}');
-    print('📸 IMAGE UPLOAD BODY: ${response.body}');
-    
-    return _handleResponse(response);
-  } catch (e) {
-    print('📸 IMAGE UPLOAD ERROR: $e');
-    return _networkError(e);
+      });
+      
+      request.files.add(http.MultipartFile.fromBytes(
+        imageFieldName,
+        imageBytes,
+        filename: 'prescription_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        contentType: MediaType('image', 'jpeg'),
+      ));
+      
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+      
+      print('📸 IMAGE UPLOAD RESPONSE: ${response.statusCode}');
+      print('📸 IMAGE UPLOAD BODY: ${response.body}');
+      
+      return _handleResponse(response);
+    } catch (e) {
+      print('📸 IMAGE UPLOAD ERROR: $e');
+      return _networkError(e);
+    }
   }
-}
 
   // =====================================================
   // STOCK

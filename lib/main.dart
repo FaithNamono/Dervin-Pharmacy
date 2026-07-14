@@ -44,8 +44,6 @@ import 'screens/profile/profile_screen.dart';
 
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/change_password_screen.dart';
-import 'screens/settings/about_screen.dart';
-
 import 'screens/inventory/stock_take_screen.dart';
 
 import 'screens/expenses/expense_screen.dart';
@@ -152,7 +150,6 @@ class MyApp extends StatelessWidget {
               '/profile': (context) => const ProfileScreen(),
               '/settings': (context) => const SettingsScreen(),
               '/change-password': (context) => const ChangePasswordScreen(),
-              '/about': (context) => const AboutScreen(),
               '/stock-take': (context) => const StockTakeScreen(),
               '/expenses': (context) => const ExpenseScreen(),
               '/credit': (context) => const CreditScreen(),

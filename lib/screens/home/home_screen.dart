@@ -205,8 +205,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               ),
               const Divider(height: 20),
               _buildDetailRow('Batch Number', medicine.batchNumber),
-              _buildDetailRow('Category', medicine.categoryName),
-              _buildDetailRow('Supplier', medicine.supplierName),
+              _buildDetailRow('Category', medicine.categoryName ?? 'N/A'),
+              _buildDetailRow('Supplier', medicine.supplierName ?? 'N/A'),
               _buildDetailRow('Quantity in Stock', medicine.quantity.toString()),
               _buildDetailRow('Minimum Stock', medicine.minStockLevel.toString()),
               _buildDetailRow('Retail Price', 'UGX ${medicine.retailPrice.toStringAsFixed(0)}'),
@@ -266,14 +266,18 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       child: const Text('Close'),
                     ),
                   ),
-                  // Only show "Order More" button to admin users
                   if (isAdmin && medicine.isLowStock) const SizedBox(width: 12),
                   if (isAdmin && medicine.isLowStock)
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () {
                           Navigator.pop(context);
-                          Navigator.pushNamed(context, '/add-medicine', arguments: medicine.id);
+                          // ✅ FIXED: Navigate to medicine detail screen for editing
+                          Navigator.pushNamed(
+                            context, 
+                            '/medicine-detail', 
+                            arguments: {'medicine_id': medicine.id}
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.orange,
@@ -325,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
+        backgroundColor: AppConstants.primaryColor,
         foregroundColor: Colors.white,
         titleSpacing: 12,
         title: Row(
@@ -348,7 +352,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     return const Icon(
                       Icons.local_pharmacy,
                       size: 20,
-                      color: AppColors.primaryGreen,
+                      color: AppConstants.primaryColor,
                     );
                   },
                 ),
@@ -480,9 +484,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 value: 'profile',
                 child: Row(
                   children: [
-                    Icon(Icons.person_outline, size: 20, color: AppColors.primaryGreen),
+                    Icon(Icons.person_outline, size: 20, color: AppConstants.primaryColor),
                     SizedBox(width: 12),
-                    Text('My Profile', style: TextStyle(color: AppColors.primaryGreen)),
+                    Text('My Profile', style: TextStyle(color: AppConstants.primaryColor)),
                   ],
                 ),
               ),
@@ -490,9 +494,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 value: 'settings',
                 child: Row(
                   children: [
-                    Icon(Icons.settings_outlined, size: 20, color: AppColors.primaryGreen),
+                    Icon(Icons.settings_outlined, size: 20, color: AppConstants.primaryColor),
                     SizedBox(width: 12),
-                    Text('Settings', style: TextStyle(color: AppColors.primaryGreen)),
+                    Text('Settings', style: TextStyle(color: AppConstants.primaryColor)),
                   ],
                 ),
               ),
@@ -500,9 +504,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 value: 'more',
                 child: Row(
                   children: [
-                    Icon(Icons.more_horiz, size: 20, color: AppColors.primaryGreen),
+                    Icon(Icons.more_horiz, size: 20, color: AppConstants.primaryColor),
                     SizedBox(width: 12),
-                    Text('More Features', style: TextStyle(color: AppColors.primaryGreen)),
+                    Text('More Features', style: TextStyle(color: AppConstants.primaryColor)),
                   ],
                 ),
               ),
@@ -530,14 +534,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       floatingActionButton: _selectedIndex == 1
           ? FloatingActionButton(
               onPressed: () => Navigator.pushNamed(context, '/add-medicine'),
-              backgroundColor: AppColors.primaryGreen,
+              backgroundColor: AppConstants.primaryColor,
               child: const Icon(Icons.add),
             )
           : null,
     );
   }
 
-  // ✅ Dynamic bottom navigation bar based on user role
   Widget _buildBottomNavigationBar(bool isAdmin) {
     final List<BottomNavigationBarItem> items = [
       const BottomNavigationBarItem(
@@ -557,7 +560,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
     ];
     
-    // ✅ Only add Reports tab for admin users
     if (isAdmin) {
       items.add(
         const BottomNavigationBarItem(
@@ -572,13 +574,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       currentIndex: _selectedIndex,
       onTap: (index) => _navigateToScreen(index, isAdmin),
       type: BottomNavigationBarType.fixed,
-      selectedItemColor: AppColors.primaryGreen,
+      selectedItemColor: AppConstants.primaryColor,
       unselectedItemColor: Colors.grey,
       items: items,
     );
   }
 
-  // ✅ Updated navigation with dynamic indices based on role
   void _navigateToScreen(int index, bool isAdmin) {
     if (index == 0) {
       setState(() => _selectedIndex = index);
@@ -591,7 +592,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         if (mounted) setState(() => _selectedIndex = 2);
       });
     } else if (index == 3 && isAdmin) {
-      // Reports tab (only exists for admin)
       Navigator.pushNamed(context, '/reports').then((_) {
         if (mounted) setState(() => _selectedIndex = 3);
       });
@@ -785,7 +785,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       child: TabBar(
                         controller: _tabController,
                         indicator: BoxDecoration(
-                          color: AppColors.primaryGreen,
+                          color: AppConstants.primaryColor,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         labelColor: Colors.white,
@@ -982,7 +982,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             'View All',
                             style: GoogleFonts.poppins(
                               fontSize: 11,
-                              color: AppColors.primaryGreen,
+                              color: AppConstants.primaryColor,
                             ),
                           ),
                         ),
@@ -1073,7 +1073,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         style: GoogleFonts.poppins(
                           fontSize: 9,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.primaryGreen,
+                          color: AppConstants.primaryColor,
                         ),
                       ),
                     const SizedBox(height: 4),
@@ -1081,7 +1081,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       margin: const EdgeInsets.symmetric(horizontal: 3),
                       height: height,
                       decoration: BoxDecoration(
-                        color: AppColors.primaryGreen,
+                        color: AppConstants.primaryColor,
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -1106,7 +1106,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: AppColors.primaryGreen.withOpacity(0.1),
+            color: AppConstants.primaryColor.withOpacity(0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -1124,7 +1124,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
-                  color: AppColors.primaryGreen,
+                  color: AppConstants.primaryColor,
                 ),
               ),
             ],
@@ -1298,12 +1298,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  // ✅ Updated Quick Actions - hides admin-only items from staff
   Widget _buildQuickActions() {
     final authProvider = Provider.of<AuthProvider>(context);
     final isAdmin = authProvider.currentUser?.isAdmin ?? false;
     
-    // Define all possible quick actions with admin-only flag
     final List<Map<String, dynamic>> allActions = [
       {'label': 'New Sale', 'icon': Icons.add_shopping_cart, 'color': Colors.green, 'route': '/new-sale', 'adminOnly': false},
       {'label': 'Add Med', 'icon': Icons.add_box, 'color': Colors.blue, 'route': '/add-medicine', 'adminOnly': true},
@@ -1315,7 +1313,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       {'label': 'More', 'icon': Icons.more_horiz, 'color': Colors.grey, 'route': '/more', 'adminOnly': false},
     ];
     
-    // Filter actions based on user role
     final visibleActions = allActions.where((action) => 
       !action['adminOnly'] || isAdmin
     ).toList();
@@ -1416,11 +1413,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         leading: CircleAvatar(
           radius: 16,
-          backgroundColor: AppColors.veryLightGreen,
+          backgroundColor: AppConstants.primaryColor.withOpacity(0.1),
           child: Text(
             sale.medicineName.substring(0, 1).toUpperCase(),
             style: GoogleFonts.poppins(
-              color: AppColors.primaryGreen,
+              color: AppConstants.primaryColor,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
@@ -1445,7 +1442,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
-                color: AppColors.primaryGreen,
+                color: AppConstants.primaryColor,
               ),
             ),
             Text(
@@ -1551,12 +1548,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           'Current: ${medicine.quantity} | Min: ${medicine.minStockLevel}',
                           style: const TextStyle(fontSize: 11),
                         ),
-                        // Only show Order button for admin
                         trailing: isAdmin
                             ? ElevatedButton(
                                 onPressed: () {
                                   Navigator.pop(context);
-                                  Navigator.pushNamed(context, '/add-medicine', arguments: medicine.id);
+                                  // ✅ FIXED: Navigate to medicine detail screen for editing
+                                  Navigator.pushNamed(
+                                    context, 
+                                    '/medicine-detail', 
+                                    arguments: {'id': medicine.id}
+                                  );
                                 },
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.orange,

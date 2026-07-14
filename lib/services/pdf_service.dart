@@ -9,7 +9,7 @@ import '../models/sale.dart';
 
 class PdfService {
   static const primaryColor = PdfColors.blue700;
-  static const secondaryColor = PdfColors.grey600;
+  static const secondaryColor = PdfColors.grey600; 
   
   static pw.Font? _regularFont;
   static pw.Font? _boldFont;

@@ -1,3 +1,5 @@
+// lib/widgets/medicine_card.dart
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/medicine.dart';
@@ -30,7 +32,7 @@ class MedicineCard extends StatelessWidget {
         ),
         color: isExpired ? Colors.grey.shade100 : null,
         child: InkWell(
-          onTap: onTap, // CHANGE THIS LINE - Always allow tap, even for expired medicines
+          onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -156,7 +158,7 @@ class MedicineCard extends StatelessWidget {
                       style: GoogleFonts.poppins(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: isExpired ? Colors.grey : AppColors.primaryGreen,
+                        color: isExpired ? Colors.grey : AppConstants.primaryColor, // ✅ Fixed
                         decoration: isExpired ? TextDecoration.lineThrough : null,
                       ),
                     ),
