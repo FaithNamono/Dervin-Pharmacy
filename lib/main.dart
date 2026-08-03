@@ -12,6 +12,7 @@ import 'providers/expense_provider.dart';
 import 'providers/credit_provider.dart';
 import 'providers/prescription_provider.dart';
 import 'providers/backup_provider.dart';
+import 'screens/inventory/inventory_history_screen.dart';
 
 import 'services/api_service.dart';
 import 'services/auth_service.dart';
@@ -156,6 +157,7 @@ class MyApp extends StatelessWidget {
               '/prescriptions': (context) => const PrescriptionScreen(),
               '/qr-scanner': (context) => const QRScannerScreen(),
               '/more': (context) => const MoreScreen(),
+              '/inventory-history': (context) => const InventoryHistoryScreen(),
             },
             onGenerateRoute: (settings) {
               // MEDICINE DETAIL
