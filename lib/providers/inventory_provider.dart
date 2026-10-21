@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import '../models/inventory_history.dart';
 import '../services/api_service.dart';
-import 'dart:convert';
 
 class InventoryProvider extends ChangeNotifier {
   final ApiService _apiService;
@@ -31,6 +30,7 @@ class InventoryProvider extends ChangeNotifier {
 
   Future<void> loadInventoryHistory() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
@@ -40,6 +40,11 @@ class InventoryProvider extends ChangeNotifier {
         final data = response['data'];
         if (data is List) {
           _history = data.map((json) => InventoryHistory.fromJson(json)).toList();
+        } else if (data is Map<String, dynamic> && data['results'] is List) {
+          // Handle pagination
+          _history = (data['results'] as List)
+              .map((json) => InventoryHistory.fromJson(json))
+              .toList();
         }
       } else {
         _error = response['error'];
@@ -59,13 +64,76 @@ class InventoryProvider extends ChangeNotifier {
       if (response['success'] == true) {
         final data = response['data'] as Map<String, dynamic>;
         _totalMedicines = data['total_medicines'] ?? 0;
-        _totalValue = data['total_value']?.toDouble() ?? 0;
-        _totalRestockValue = data['total_restock_value']?.toDouble() ?? 0;
-        _totalSaleValue = data['total_sale_value']?.toDouble() ?? 0;
+        _totalValue = (data['total_value'] ?? 0).toDouble();
+        _totalRestockValue = (data['total_restock_value'] ?? 0).toDouble();
+        _totalSaleValue = (data['total_sale_value'] ?? 0).toDouble();
         notifyListeners();
       }
     } catch (e) {
       print('Error loading summary: $e');
     }
+  }
+
+  /// Record a restock through the backend (updates medicine + creates history)
+  Future<bool> recordRestock(
+    List<Map<String, dynamic>> items, {
+    String notes = '',
+    String reference = '',
+  }) async {
+    try {
+      final response = await _apiService.post('/api/stock/record-restock/', {
+        'items': items,
+        'notes': notes,
+        if (reference.isNotEmpty) 'reference': reference,
+      });
+      
+      if (response['success'] == true) {
+        await loadInventoryHistory();
+        await loadInventorySummary();
+        return true;
+      }
+      
+      _error = response['error']?.toString();
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Record a sale through the backend (updates medicine + creates history)
+  Future<bool> recordSale(
+    List<Map<String, dynamic>> items, {
+    String saleId = '',
+    String notes = '',
+  }) async {
+    try {
+      final response = await _apiService.post('/api/stock/record-sale/', {
+        'items': items,
+        'sale_id': saleId,
+        'notes': notes,
+      });
+      
+      if (response['success'] == true) {
+        await loadInventoryHistory();
+        await loadInventorySummary();
+        return true;
+      }
+      
+      _error = response['error']?.toString();
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void clearError() {
+    _error = null;
+    notifyListeners();
   }
 }

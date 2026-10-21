@@ -46,6 +46,7 @@ import 'screens/profile/profile_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/change_password_screen.dart';
 import 'screens/inventory/stock_take_screen.dart';
+import 'providers/inventory_provider.dart';
 
 import 'screens/expenses/expense_screen.dart';
 import 'screens/credit/credit_screen.dart';
@@ -117,6 +118,9 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => CreditProvider(apiService),
         ),
+        ChangeNotifierProvider(
+  create: (_) => InventoryProvider(apiService),
+),
         ChangeNotifierProvider(
           create: (_) => PrescriptionProvider(apiService),
         ),

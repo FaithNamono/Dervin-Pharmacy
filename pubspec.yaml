@@ -30,8 +30,10 @@ dependencies:
   flutter_secure_storage: ^9.0.0
 
   # Image Picker
-  image_picker: ^1.0.7
+ 
   permission_handler: ^11.3.1
+  google_mlkit_text_recognition: ^0.13.0
+  image_picker: ^1.1.2
   path_provider: ^2.1.2
   share_plus: ^7.0.0
   sqflite: ^2.3.0
@@ -66,7 +68,6 @@ flutter:
     - assets/images/logo.png
     - assets/images/logo1.png
     - assets/images/logo2.png
-    - assets/icons/
   fonts:
     - family: NotoSans
       fonts:
